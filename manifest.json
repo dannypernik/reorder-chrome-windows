@@ -52,6 +52,9 @@
       },
       "description": "Move selected tabs to next window"
     },
+    "move-tabs-new-window": {
+      "description": "Move selected tabs to a new window (placed after the current window)"
+    },
       "multi-select-tab-left": {
       "description": "Multi-select tab left"
     },

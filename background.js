@@ -309,6 +309,36 @@ async function moveSelectedTabsByOffset(offset) {
   }
 }
 
+// ---------- Move selected tabs to a new window ----------
+
+async function moveTabsToNewWindow() {
+  const currentWin = await getCurrentWindow();
+  if (!currentWin || !currentWin.id) return;
+
+  let tabs = await getSelectedTabs(currentWin.id);
+  if (tabs.length === 0) {
+    const activeTab = await getActiveTab(currentWin.id);
+    if (!activeTab) return;
+    tabs = [activeTab];
+  }
+  tabs.sort((a, b) => a.index - b.index);
+
+  const newWin = await chrome.windows.create({ tabId: tabs[0].id });
+  const rest = tabs.slice(1).map((t) => t.id);
+  if (rest.length > 0) {
+    await chrome.tabs.move(rest, { windowId: newWin.id, index: -1 });
+    const activeIdx = Math.max(0, tabs.findIndex((t) => t.active));
+    const indices = tabs.map((_, i) => i).filter((i) => i !== activeIdx);
+    await highlightTabs(newWin.id, [activeIdx, ...indices]);
+  }
+
+  // Place the new window directly after the one it came from.
+  const order = (await getEffectiveOrder()).filter((id) => id !== newWin.id);
+  const idx = order.indexOf(currentWin.id);
+  order.splice(idx < 0 ? order.length : idx + 1, 0, newWin.id);
+  await setStoredOrder(order);
+}
+
 // ---------- Multi-select stepping (left/right) ----------
 
 async function multiSelectTabs(direction /* -1 or +1 */) {
@@ -390,6 +420,8 @@ chrome.commands.onCommand.addListener((command) => {
     moveSelectedTabsByOffset(1);
   } else if (command === 'move-tabs-previous-window') {
     moveSelectedTabsByOffset(-1);
+  } else if (command === 'move-tabs-new-window') {
+    moveTabsToNewWindow();
   } else if (command === 'multi-select-tab-left') {
     multiSelectTabs(-1);
   } else if (command === 'multi-select-tab-right') {
