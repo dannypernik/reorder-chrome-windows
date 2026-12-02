@@ -259,9 +259,8 @@ function createListItem(win, isActive, overrides) {
   const tabsCountSpan = document.createElement('span');
   tabsCountSpan.className = 'window-tabs-count';
   const tabCount = win.tabs ? win.tabs.length : 0;
-  const isMinimized = win.state === 'minimized';
-  tabsCountSpan.textContent = `(${tabCount} tab${tabCount === 1 ? '' : 's'}${isMinimized ? ' minimized' : ''})`;
-  if (isMinimized) li.classList.add('window-minimized');
+  tabsCountSpan.textContent = `(${tabCount} tab${tabCount === 1 ? '' : 's'})`;
+  if (win.state === 'minimized') li.classList.add('window-minimized');
 
   //
   // FOCUS ICON (right)
