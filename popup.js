@@ -260,7 +260,7 @@ function createListItem(win, isActive, overrides) {
   const tabsCountSpan = document.createElement('span');
   tabsCountSpan.className = 'window-tabs-count';
   const tabCount = win.tabs ? win.tabs.length : 0;
-  tabsCountSpan.textContent = `(${tabCount} tab${tabCount === 1 ? '' : 's'})`;
+  tabsCountSpan.textContent = `(${tabCount} tab${tabCount === 1 ? '' : 's'}${win.state === 'minimized' ? ', minimized' : ''})`;
   if (win.state === 'minimized') li.classList.add('window-minimized');
 
   //
