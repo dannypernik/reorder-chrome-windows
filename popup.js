@@ -1,4 +1,5 @@
 const ORDER_KEY = 'windowOrder';
+// Keyed by window ID, which changes on reopen/restart; background.js re-attaches names by tab-URL matching.
 const TITLE_OVERRIDES_KEY = 'windowTitleOverrides';
 const SKIP_MINIMIZED_KEY = 'skipMinimizedWindows';
 

@@ -8,4 +8,4 @@ cd "$(dirname "$0")"
 printf "const FEEDBACK_EMAIL = '%s';\n" "$FEEDBACK_EMAIL" > config.js
 version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' manifest.json)
 rm -f "../reorder-chrome-windows-$version.zip"
-zip -X -r "../reorder-chrome-windows-$version.zip" manifest.json config.js background.js popup.html popup.js icons -x "*.DS_Store"
+zip -X -r "../reorder-chrome-windows-$version.zip" manifest.json config.js matching.js background.js popup.html popup.js icons -x "*.DS_Store"

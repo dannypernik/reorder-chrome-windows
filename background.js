@@ -1,7 +1,17 @@
 // background.js
 
+// RULE: window IDs only last one browser session. Anything persisted by window ID (order, names)
+// must be re-attached via the snapshot/orphan matching in syncWindows(), never trusted across restarts.
 const ORDER_KEY = 'windowOrder';
 const SKIP_MINIMIZED_KEY = 'skipMinimizedWindows';
+const OVERRIDES_KEY = 'windowTitleOverrides'; // written by popup.js, keyed by window ID
+const SNAPSHOTS_KEY = 'windowSnapshots'; // { [windowId]: tab URLs }
+const ORPHANS_KEY = 'windowOrphans'; // [{ urls, title, pos, t }] saved windows awaiting a match
+const STATE_KEYS = [ORDER_KEY, OVERRIDES_KEY, SNAPSHOTS_KEY, ORPHANS_KEY];
+const MAX_ORPHANS = 50;
+const SYNC_DELAY_MS = 1500;
+
+importScripts('matching.js');
 // ---------- Throttling / pacing (Pause for OS desktop switching) ----------
 
 const MIN_ACTION_INTERVAL_MS = 250;   // spacing between queued operations
@@ -71,6 +81,7 @@ async function getNavigableOrder(skipMinimized) {
 
 // Ensure our order is valid & synced with current windows
 async function getEffectiveOrder() {
+  await sessionReady;
   const [windows, storedOrder] = await Promise.all([getAllNormalWindows(), getStoredOrder()]);
 
   const currentIds = windows.map((w) => w.id);
@@ -391,6 +402,105 @@ async function multiSelectTabs(direction /* -1 or +1 */) {
 }
 
 
+// ---------- Persisting names/order across window-ID changes ----------
+// Chrome reassigns window IDs when a window is reopened or the browser restarts. We snapshot each
+// window's tab URLs; a window with no snapshot is matched to a saved one ("orphan") by URL overlap
+// and gets its name and order slot back.
+// shortcut: a window whose tabs load later than SYNC_DELAY_MS after it appears, or that only holds
+// new-tab pages, isn't matched; upgrade to re-trying matches on later tab events if that bites.
+
+let storageChain = Promise.resolve();
+function serialize(fn) {
+  const run = storageChain.then(fn);
+  storageChain = run.catch(console.error);
+  return run;
+}
+
+function capOrphans(orphans) {
+  return orphans.sort((a, b) => b.t - a.t).slice(0, MAX_ORPHANS);
+}
+
+function makeOrphan(id, urls, order, overrides) {
+  const idx = order.indexOf(Number(id));
+  return { urls, title: overrides[id] || null, pos: idx >= 0 ? idx : order.length, t: Date.now() };
+}
+
+// storage.session is cleared when the browser restarts (and on extension reload, which just
+// re-matches the same windows), so a missing flag means every saved ID is stale.
+async function retireStaleIds() {
+  const { sessionStarted } = await chrome.storage.session.get('sessionStarted');
+  if (sessionStarted) return false;
+  await chrome.storage.session.set({ sessionStarted: true });
+
+  const data = await chrome.storage.local.get(STATE_KEYS);
+  const order = data[ORDER_KEY] || [];
+  const overrides = data[OVERRIDES_KEY] || {};
+  const snapshots = data[SNAPSHOTS_KEY] || {};
+  const live = await chrome.windows.getAll({ windowTypes: ['normal'], populate: true });
+  const liveById = new Map(live.map((w) => [String(w.id), w]));
+
+  const fresh = [];
+  for (const id of new Set([...order.map(String), ...Object.keys(overrides), ...Object.keys(snapshots)])) {
+    // Pre-snapshot data (extension upgrade) falls back to the window's live tabs.
+    const urls = snapshots[id] || meaningfulUrls(liveById.get(id)?.tabs);
+    if (urls.length) fresh.push(makeOrphan(id, urls, order, overrides));
+  }
+
+  await chrome.storage.local.set({
+    [ORPHANS_KEY]: capOrphans([...(data[ORPHANS_KEY] || []), ...fresh]),
+    [ORDER_KEY]: [],
+    [OVERRIDES_KEY]: {},
+    [SNAPSHOTS_KEY]: {},
+  });
+  return true;
+}
+
+// A failure here must not break the shortcuts, which all await sessionReady.
+const sessionReady = retireStaleIds().catch((e) => {
+  console.error('[reorder] retireStaleIds failed', e);
+  return false;
+});
+sessionReady.then((retired) => retired && serialize(syncWindows));
+
+async function syncWindows() {
+  await getEffectiveOrder(); // makes sure every open window is in the stored order
+  const [windows, data] = await Promise.all([
+    chrome.windows.getAll({ windowTypes: ['normal'], populate: true }),
+    chrome.storage.local.get(STATE_KEYS),
+  ]);
+  let order = data[ORDER_KEY] || [];
+  const overrides = data[OVERRIDES_KEY] || {};
+  const snapshots = data[SNAPSHOTS_KEY] || {};
+  let orphans = data[ORPHANS_KEY] || [];
+
+  const candidates = windows.filter((w) => !(w.id in snapshots)).map((w) => ({ id: w.id, urls: meaningfulUrls(w.tabs) }));
+  const matches = matchWindowsToOrphans(candidates, orphans);
+  for (const { id, index } of matches) {
+    const orphan = orphans[index];
+    if (orphan.title) overrides[id] = orphan.title;
+    order = order.filter((x) => x !== id);
+    order.splice(Math.min(orphan.pos, order.length), 0, id);
+  }
+  const matched = new Set(matches.map((m) => m.index));
+  orphans = orphans.filter((_, i) => !matched.has(i));
+
+  const newSnapshots = {};
+  windows.forEach((w) => { newSnapshots[w.id] = meaningfulUrls(w.tabs); });
+
+  await chrome.storage.local.set({
+    [ORDER_KEY]: order,
+    [OVERRIDES_KEY]: overrides,
+    [SNAPSHOTS_KEY]: newSnapshots,
+    [ORPHANS_KEY]: orphans,
+  });
+}
+
+let syncTimer = null;
+function scheduleSync() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => sessionReady.then(() => serialize(syncWindows)), SYNC_DELAY_MS);
+}
+
 // ---------- Window order maintenance ----------
 
 chrome.windows.onCreated.addListener(async (win) => {
@@ -400,13 +510,38 @@ chrome.windows.onCreated.addListener(async (win) => {
     order.push(win.id);
     await setStoredOrder(order);
   }
+  scheduleSync();
 });
 
-chrome.windows.onRemoved.addListener(async (winId) => {
-  const order = await getStoredOrder();
-  if (!order) return;
-  const newOrder = order.filter((id) => id !== winId);
-  await setStoredOrder(newOrder);
+chrome.windows.onRemoved.addListener((winId) => {
+  sessionReady.then(() => serialize(async () => {
+    const data = await chrome.storage.local.get(STATE_KEYS);
+    const order = data[ORDER_KEY] || [];
+    const overrides = data[OVERRIDES_KEY] || {};
+    const snapshots = data[SNAPSHOTS_KEY] || {};
+    const orphans = data[ORPHANS_KEY] || [];
+
+    // Keep the closed window's snapshot so reopening it can restore its name and slot.
+    const urls = snapshots[winId] || [];
+    if (urls.length) orphans.push(makeOrphan(winId, urls, order, overrides));
+    delete overrides[winId];
+    delete snapshots[winId];
+
+    await chrome.storage.local.set({
+      [ORDER_KEY]: order.filter((id) => id !== winId),
+      [OVERRIDES_KEY]: overrides,
+      [SNAPSHOTS_KEY]: snapshots,
+      [ORPHANS_KEY]: capOrphans(orphans),
+    });
+  }));
+});
+
+chrome.tabs.onCreated.addListener(scheduleSync);
+chrome.tabs.onRemoved.addListener(scheduleSync);
+chrome.tabs.onAttached.addListener(scheduleSync);
+chrome.tabs.onDetached.addListener(scheduleSync);
+chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
+  if (changeInfo.url) scheduleSync();
 });
 
 // ---------- Command handler ----------
