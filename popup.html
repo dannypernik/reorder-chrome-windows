@@ -25,7 +25,13 @@
       .hint {
         font-size: 11px;
         color: #555;
-        margin-bottom: 8px;
+        margin-bottom: 0;
+      }
+
+      /* Equal space above (to the drag hint) and below (to the settings row). */
+      .hint-links {
+        display: block;
+        margin: 10px 0;
       }
 
       .hint a {
@@ -387,7 +393,7 @@
     <h1>Chrome Window Order</h1>
     <p class="hint">
       Drag windows to reorder. Shortcuts cycle focus and move tabs using this order.
-      <br />
+      <span class="hint-links">
       <a href="#" id="shortcuts-link">Keyboard shortcuts</a>
       <span id="feedback-item">&middot; <a href="#" id="feedback-link">Send feedback</a></span>
       &middot;
@@ -397,6 +403,7 @@
         rel="noopener"
         >Leave a review</a
       >
+      </span>
     </p>
     <label class="setting-row">
       <input type="checkbox" id="skip-minimized-checkbox" />
