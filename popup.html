@@ -31,7 +31,7 @@
       /* Equal space above (to the drag hint) and below (to the settings row). */
       .hint-links {
         display: block;
-        margin: 10px 0;
+        margin: 5px 0 10px;
       }
 
       .hint a {
@@ -47,7 +47,11 @@
       #status {
         font-size: 11px;
         margin-bottom: 6px;
-        min-height: 14px;
+      }
+
+      /* No reserved space when there is no message. */
+      #status:empty {
+        display: none;
       }
 
       #status.ok {
@@ -260,7 +264,7 @@
         gap: 6px;
         font-size: 11px;
         color: #555;
-        margin-bottom: 8px;
+        margin-bottom: 16px;
         cursor: pointer;
       }
 
@@ -410,9 +414,9 @@
       Skip minimized windows with keyboard shortcuts
     </label>
 
-    <div id="status"></div>
-
     <ul id="window-list"></ul>
+
+    <div id="status"></div>
 
     <script src="config.js"></script>
     <script src="popup.js"></script>
