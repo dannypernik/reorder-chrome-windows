@@ -1,7 +1,7 @@
 // Pure helpers for re-identifying a window by its tab URLs. Loaded by background.js via importScripts.
 
 const BLANK_URL = /^(about:blank|chrome:\/\/newtab|chrome-untrusted:\/\/new-tab-page)/;
-const MATCH_THRESHOLD = 0.5;
+const MATCH_THRESHOLD = 0.65;
 
 function meaningfulUrls(tabs) {
   const urls = (tabs || []).map((t) => t.url || t.pendingUrl).filter((u) => u && !BLANK_URL.test(u));

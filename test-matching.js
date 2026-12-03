@@ -31,6 +31,10 @@ assert.deepStrictEqual(
   [{ id: 2, index: 0 }]
 );
 
+// Threshold is 65%: 2 of 3 shared (66.7%) matches, 3 of 5 (60%) doesn't.
+assert.strictEqual(matchWindowsToOrphans([{ id: 1, urls: ['a', 'b'] }], [{ urls: ['a', 'b', 'c'], pos: 0 }]).length, 1);
+assert.strictEqual(matchWindowsToOrphans([{ id: 1, urls: ['a', 'b', 'c'] }], [{ urls: ['a', 'b', 'c', 'd', 'e'], pos: 0 }]).length, 0);
+
 // Windows with no meaningful URLs never match.
 assert.deepStrictEqual(matchWindowsToOrphans([{ id: 1, urls: [] }], orphans), []);
 
