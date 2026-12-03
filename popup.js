@@ -441,7 +441,7 @@ async function handleDragEnd(_e) {
   clearDropIndicator();
 
   // autosave new order based on current DOM
-  await saveOrderFromDom(false);
+  await saveOrderFromDom();
 }
 
 async function loadWindowsIntoList() {
@@ -479,26 +479,7 @@ async function loadWindowsIntoList() {
   }
 }
 
-async function saveOrderFromList() {
-  const list = document.getElementById('window-list');
-  const items = Array.from(list.children);
-  const order = items.map((li) => Number(li.dataset.windowId));
-
-  if (order.length === 0) {
-    showStatus('Nothing to save.', 'error');
-    return;
-  }
-
-  try {
-    await setStoredOrder(order);
-    showStatus('Order saved.', 'ok');
-  } catch (err) {
-    console.error(err);
-    showStatus('Error saving order.', 'error');
-  }
-}
-
-async function saveOrderFromDom(showMessage = false) {
+async function saveOrderFromDom() {
   const list = document.getElementById('window-list');
   if (!list) return;
 
@@ -509,11 +490,6 @@ async function saveOrderFromDom(showMessage = false) {
 
   try {
     await setStoredOrder(order);
-    if (showMessage) {
-      showStatus('Order saved.', 'ok');
-      // optional: clear message after a moment
-      setTimeout(() => showStatus(''), 800);
-    }
   } catch (err) {
     console.error(err);
     showStatus('Error saving order.', 'error');
